@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/squallchua/go-sse-server/internal/auth"
+	"github.com/squall-chua/go-sse-server/internal/auth"
 )
 
 type contextKey string

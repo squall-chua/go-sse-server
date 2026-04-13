@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/squallchua/go-sse-server/internal/hub"
-	"github.com/squallchua/go-sse-server/internal/middleware"
+	"github.com/squall-chua/go-sse-server/internal/hub"
+	"github.com/squall-chua/go-sse-server/internal/middleware"
 )
 
 // SSEHandler handles the GET /events endpoint for public SSE connections.

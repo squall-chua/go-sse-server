@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	"github.com/redis/go-redis/v9"
-	"github.com/squallchua/go-sse-server/internal/broker"
-	"github.com/squallchua/go-sse-server/internal/config"
-	"github.com/squallchua/go-sse-server/internal/hub"
+	"github.com/squall-chua/go-sse-server/internal/broker"
+	"github.com/squall-chua/go-sse-server/internal/config"
+	"github.com/squall-chua/go-sse-server/internal/hub"
 	"github.com/stretchr/testify/assert"
 )
 

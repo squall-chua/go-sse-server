@@ -1,4 +1,4 @@
-module github.com/squallchua/go-sse-server
+module github.com/squall-chua/go-sse-server
 
 go 1.23.0
 

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/squallchua/go-sse-server/internal/hub"
+	"github.com/squall-chua/go-sse-server/internal/hub"
 	"github.com/prometheus/client_golang/prometheus"
 )
 

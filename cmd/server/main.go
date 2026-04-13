@@ -12,12 +12,12 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"github.com/squallchua/go-sse-server/internal/broker"
-	"github.com/squallchua/go-sse-server/internal/config"
-	"github.com/squallchua/go-sse-server/internal/handler"
-	"github.com/squallchua/go-sse-server/internal/hub"
-	internalMiddleware "github.com/squallchua/go-sse-server/internal/middleware"
-	"github.com/squallchua/go-sse-server/internal/rebalancer"
+	"github.com/squall-chua/go-sse-server/internal/broker"
+	"github.com/squall-chua/go-sse-server/internal/config"
+	"github.com/squall-chua/go-sse-server/internal/handler"
+	"github.com/squall-chua/go-sse-server/internal/hub"
+	internalMiddleware "github.com/squall-chua/go-sse-server/internal/middleware"
+	"github.com/squall-chua/go-sse-server/internal/rebalancer"
 	"go.uber.org/zap"
 )
 

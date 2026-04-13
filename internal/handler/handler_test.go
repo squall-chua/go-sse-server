@@ -11,10 +11,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/squallchua/go-sse-server/internal/auth"
-	"github.com/squallchua/go-sse-server/internal/broker"
-	"github.com/squallchua/go-sse-server/internal/hub"
-	"github.com/squallchua/go-sse-server/internal/middleware"
+	"github.com/squall-chua/go-sse-server/internal/auth"
+	"github.com/squall-chua/go-sse-server/internal/broker"
+	"github.com/squall-chua/go-sse-server/internal/hub"
+	"github.com/squall-chua/go-sse-server/internal/middleware"
 	"github.com/stretchr/testify/assert"
 )
 

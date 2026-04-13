@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/squallchua/go-sse-server/internal/broker"
+	"github.com/squall-chua/go-sse-server/internal/broker"
 	"github.com/stretchr/testify/assert"
 )
 

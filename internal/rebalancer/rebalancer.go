@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	"github.com/squallchua/go-sse-server/internal/config"
-	"github.com/squallchua/go-sse-server/internal/hub"
+	"github.com/squall-chua/go-sse-server/internal/config"
+	"github.com/squall-chua/go-sse-server/internal/hub"
 	"go.uber.org/zap"
 )
 

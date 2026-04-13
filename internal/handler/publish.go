@@ -5,7 +5,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/squallchua/go-sse-server/internal/broker"
+	"github.com/squall-chua/go-sse-server/internal/broker"
 )
 
 // PublishRequest represents the payload for the publish API.
