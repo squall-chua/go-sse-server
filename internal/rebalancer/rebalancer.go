@@ -2,7 +2,6 @@ package rebalancer
 
 import (
 	"context"
-	"log/slog"
 	"math/rand"
 	"strconv"
 	"time"
@@ -10,19 +9,20 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/squallchua/go-sse-server/internal/config"
 	"github.com/squallchua/go-sse-server/internal/hub"
+	"go.uber.org/zap"
 )
 
 const nodesHashKey = "sse:nodes"
 
 // Rebalancer monitors cluster load and signals the hub to drain clients if overloaded.
 type Rebalancer struct {
-	redis  *redis.Client
+	redis  redis.UniversalClient
 	hub    *hub.Hub
 	config *config.Config
 }
 
 // NewRebalancer creates a new Rebalancer instance.
-func NewRebalancer(r *redis.Client, h *hub.Hub, cfg *config.Config) *Rebalancer {
+func NewRebalancer(r redis.UniversalClient, h *hub.Hub, cfg *config.Config) *Rebalancer {
 	return &Rebalancer{
 		redis:  r,
 		hub:    h,
@@ -50,7 +50,7 @@ func (r *Rebalancer) heartbeat(ctx context.Context) {
 	count := r.hub.ConnectionCount()
 	err := r.redis.HSet(ctx, nodesHashKey, r.config.NodeID, count).Err()
 	if err != nil {
-		slog.Error("failed to update heartbeat", "error", err)
+		zap.S().Errorw("failed to update heartbeat", "error", err)
 	}
 	// Refresh TTL for the hash (not for individual fields, but we'll manage)
 	r.redis.Expire(ctx, nodesHashKey, 30*time.Second)
@@ -59,12 +59,13 @@ func (r *Rebalancer) heartbeat(ctx context.Context) {
 func (r *Rebalancer) checkImbalance(ctx context.Context) {
 	nodes, err := r.redis.HGetAll(ctx, nodesHashKey).Result()
 	if err != nil {
-		slog.Error("failed to get node states", "error", err)
+		zap.S().Errorw("failed to get node states", "error", err)
 		return
 	}
 
 	total := 0
 	max := 0
+	min := -1
 	maxNode := ""
 	nodeCount := len(nodes)
 
@@ -79,14 +80,29 @@ func (r *Rebalancer) checkImbalance(ctx context.Context) {
 			max = c
 			maxNode = id
 		}
+		if min == -1 || c < min {
+			min = c
+		}
 	}
 
 	avg := float64(total) / float64(nodeCount)
 	
-	// If current node is the most loaded one and exceeds threshold
-	if maxNode == r.config.NodeID && float64(max) > avg*r.config.RebalanceThreshold {
-		slog.Info("node overloaded, initiating rebalance drain", 
-			"current", max, "avg", avg, "threshold", r.config.RebalanceThreshold)
+	// Better rebalancing decision:
+	// 1. Is this node significantly more loaded than the least loaded node?
+	// 2. Is the absolute gap large enough to justify a rebalance (e.g. > 50 clients)?
+	const minRebalanceGap = 50
+	
+	isMostLoaded := maxNode == r.config.NodeID
+	ratioToMin := 1.0
+	if min > 0 {
+		ratioToMin = float64(max) / float64(min)
+	} else if max > 0 {
+		ratioToMin = 100.0 // Arbitrary high value if min is 0
+	}
+
+	if isMostLoaded && ratioToMin > r.config.RebalanceThreshold && (max-min) > minRebalanceGap {
+		zap.S().Infow("node overloaded, initiating rebalance drain", 
+			"current", max, "min", min, "avg", avg, "ratioToMin", ratioToMin)
 		
 		// Add some jitter to reconnection afterMs
 		jitter := 1000 + rand.Intn(5000)
@@ -99,5 +115,5 @@ func (r *Rebalancer) DrainAll(ctx context.Context) {
 	r.redis.HDel(ctx, nodesHashKey, r.config.NodeID)
 	afterMs := int(r.config.DrainWait.Seconds() * 1000)
 	r.hub.DrainAll(afterMs)
-	slog.Info("sent reconnect signal to all clients for shutdown")
+	zap.S().Infow("sent reconnect signal to all clients for shutdown")
 }

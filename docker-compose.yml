@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   redis:
     image: redis:7-alpine
@@ -18,8 +16,9 @@ services:
       -public-addr=:8080
       -internal-addr=:8081
       -redis-url=redis://redis:6379
-      -jwt-secret=your-very-secret-key-change-it
+      -jwt-secret=a-string-secret-at-least-256-bits-long
       -internal-api-key=internal-api-key-secret
+      -allowed-origin=${ALLOWED_ORIGIN:-*}
     depends_on:
       redis:
         condition: service_healthy
@@ -34,8 +33,9 @@ services:
       -public-addr=:8080
       -internal-addr=:8081
       -redis-url=redis://redis:6379
-      -jwt-secret=your-very-secret-key-change-it
+      -jwt-secret=a-string-secret-at-least-256-bits-long
       -internal-api-key=internal-api-key-secret
+      -allowed-origin=${ALLOWED_ORIGIN:-*}
     depends_on:
       redis:
         condition: service_healthy

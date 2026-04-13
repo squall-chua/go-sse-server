@@ -2,10 +2,10 @@ package handler
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 
 	"github.com/squallchua/go-sse-server/internal/hub"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 // HealthHandler returns basic status and connection counts.
@@ -19,12 +19,16 @@ func HealthHandler(h *hub.Hub) http.HandlerFunc {
 	}
 }
 
-// MetricsHandler returns basic metrics in Prometheus format.
-func MetricsHandler(h *hub.Hub) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-		fmt.Fprintf(w, "# HELP sse_connections_total Current number of SSE connections\n")
-		fmt.Fprintf(w, "# TYPE sse_connections_total gauge\n")
-		fmt.Fprintf(w, "sse_connections_total %d\n", h.ConnectionCount())
-	}
+// RegisterMetrics registers custom SSE metrics in the global Prometheus registry.
+func RegisterMetrics(h *hub.Hub) {
+	connections := prometheus.NewGaugeFunc(
+		prometheus.GaugeOpts{
+			Name: "sse_connections_total",
+			Help: "Current number of SSE connections",
+		},
+		func() float64 {
+			return float64(h.ConnectionCount())
+		},
+	)
+	prometheus.MustRegister(connections)
 }

@@ -11,16 +11,32 @@ import (
 
 // RedisBroker implements Broadcaster using Redis Pub/Sub.
 type RedisBroker struct {
-	Client *redis.Client
+	Client redis.UniversalClient
 }
 
 // NewRedisBroker creates a new RedisBroker.
-func NewRedisBroker(addr string) (*RedisBroker, error) {
-	opts, err := redis.ParseURL(addr)
-	if err != nil {
-		return nil, err
+func NewRedisBroker(addr, password string) (*RedisBroker, error) {
+	var client redis.UniversalClient
+
+	if strings.HasPrefix(addr, "redis://") || strings.HasPrefix(addr, "rediss://") {
+		// Standalone URL
+		opts, err := redis.ParseURL(addr)
+		if err != nil {
+			return nil, err
+		}
+		if password != "" {
+			opts.Password = password
+		}
+		client = redis.NewClient(opts)
+	} else {
+		// Possibly multi-addr for cluster or simple host:port
+		addrs := strings.Split(addr, ",")
+		client = redis.NewUniversalClient(&redis.UniversalOptions{
+			Addrs:    addrs,
+			Password: password,
+		})
 	}
-	client := redis.NewClient(opts)
+
 	return &RedisBroker{Client: client}, nil
 }
 

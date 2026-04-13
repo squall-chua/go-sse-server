@@ -25,6 +25,9 @@ func TestHub_Dispatch(t *testing.T) {
 	h.Register(c2)
 	h.Register(c3)
 
+	// Give the hub goroutine a moment to subscribe to the broker
+	time.Sleep(50 * time.Millisecond)
+
 	t.Run("broadcast", func(t *testing.T) {
 		msg := broker.Message{
 			Target: broker.Target{Mode: broker.Broadcast},
@@ -33,9 +36,10 @@ func TestHub_Dispatch(t *testing.T) {
 		b.Publish(ctx, msg)
 
 		// Check all received
-		assertReceive(t, c1, "data: hello all\n\n")
-		assertReceive(t, c2, "data: hello all\n\n")
-		assertReceive(t, c3, "data: hello all\n\n")
+		expected := `data: {"data":"hello all","event":""}` + "\n\n"
+		assertReceive(t, c1, expected)
+		assertReceive(t, c2, expected)
+		assertReceive(t, c3, expected)
 	})
 
 	t.Run("group", func(t *testing.T) {
@@ -45,8 +49,9 @@ func TestHub_Dispatch(t *testing.T) {
 		}
 		b.Publish(ctx, msg)
 
-		assertReceive(t, c1, "data: hello groupA\n\n")
-		assertReceive(t, c2, "data: hello groupA\n\n")
+		expected := `data: {"data":"hello groupA","event":""}` + "\n\n"
+		assertReceive(t, c1, expected)
+		assertReceive(t, c2, expected)
 		assertNoReceive(t, c3)
 	})
 
@@ -57,7 +62,8 @@ func TestHub_Dispatch(t *testing.T) {
 		}
 		b.Publish(ctx, msg)
 
-		assertReceive(t, c3, "data: hello user3\n\n")
+		expected := `data: {"data":"hello user3","event":""}` + "\n\n"
+		assertReceive(t, c3, expected)
 		assertNoReceive(t, c1)
 		assertNoReceive(t, c2)
 	})

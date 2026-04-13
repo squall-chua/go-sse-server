@@ -47,11 +47,25 @@ Internal network only
 
 4. Publish an event (internally):
 
-   ```bash
-   curl -X POST -H "X-API-Key: internal-api-key-secret" \
-     -d '{"event":"msg","data":"hello world"}' \
-     http://localhost:8081/publish/broadcast
-   ```
+## 🚀 Client Example
+
+A modern HTML/JavaScript client example is provided in `client/index.html`. It features:
+- Real-time message feed.
+- Automatic JSON payload parsing.
+- Connection status tracking.
+- Standard `Authorization: Bearer <JWT>` header support (via Fetch API).
+
+To use it, simply open the file in your browser and provide a valid JWT token generated for your node.
+
+5. Publish an event (internally):
+
+```bash
+curl -X POST -H "X-API-Key: internal-api-key-secret" \
+    -d '{"event":"msg","data":"hello world"}' \
+    http://localhost:8081/publish/broadcast
+```
+
+## 🏃 Running Locally
 
 ## Command-Line Flags
 

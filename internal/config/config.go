@@ -14,8 +14,10 @@ type Config struct {
 	PublicAddr         string
 	InternalAddr       string
 	RedisURL           string
+	RedisPassword      string
 	JWTSecret          string
 	InternalAPIKey     string
+	AllowedOrigin      string
 	ClientBufferSize   int
 	ShutdownTimeout    time.Duration
 	DrainWait          time.Duration
@@ -23,7 +25,6 @@ type Config struct {
 	DrainPercent       float64
 	HeartbeatInterval  time.Duration
 	NodeID             string
-	CorsOrigins        string
 }
 
 // Load loads the configuration from command-line flags.
@@ -33,16 +34,17 @@ func Load() (*Config, error) {
 	flag.StringVar(&cfg.PublicAddr, "public-addr", ":8080", "Public service address for SSE")
 	flag.StringVar(&cfg.InternalAddr, "internal-addr", ":8081", "Internal address for publish API")
 	flag.StringVar(&cfg.RedisURL, "redis-url", "redis://localhost:6379", "Redis connection URL")
+	flag.StringVar(&cfg.RedisPassword, "redis-password", getEnv("REDIS_PASSWORD", ""), "Redis password")
 	flag.StringVar(&cfg.JWTSecret, "jwt-secret", "", "Secret for JWT validation (required)")
-	flag.StringVar(&cfg.InternalAPIKey, "internal-api-key", "", "API Key for internal endpoints (required)")
-	flag.IntVar(&cfg.ClientBufferSize, "client-buffer-size", 256, "Per-client message buffer size")
+	flag.StringVar(&cfg.InternalAPIKey, "internal-api-key", getEnv("INTERNAL_API_KEY", "internal-api-key-secret"), "API Key for internal publish API")
+	flag.StringVar(&cfg.AllowedOrigin, "allowed-origin", getEnv("ALLOWED_ORIGIN", "*"), "CORS allowed origin")
+	flag.IntVar(&cfg.ClientBufferSize, "client-buffer-size", 100, "Client message buffer size")
 	flag.DurationVar(&cfg.ShutdownTimeout, "shutdown-timeout", 30*time.Second, "Graceful shutdown timeout")
 	flag.DurationVar(&cfg.DrainWait, "drain-wait", 5*time.Second, "Time to wait for clients to drain during shutdown")
 	flag.Float64Var(&cfg.RebalanceThreshold, "rebalance-threshold", 1.5, "Node load threshold for rebalancing")
 	flag.Float64Var(&cfg.DrainPercent, "drain-percent", 0.20, "Percentage of clients to drain during rebalance")
 	flag.DurationVar(&cfg.HeartbeatInterval, "heartbeat-interval", 10*time.Second, "Interval for node heartbeats")
 	flag.StringVar(&cfg.NodeID, "node-id", "", "Unique ID for this node (defaults to hostname-suffix)")
-	flag.StringVar(&cfg.CorsOrigins, "cors-origins", "*", "Allowed CORS origins")
 
 	flag.Parse()
 
@@ -60,6 +62,13 @@ func Load() (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+func getEnv(key, fallback string) string {
+	if value, ok := os.LookupEnv(key); ok {
+		return value
+	}
+	return fallback
 }
 
 func getHostname() string {

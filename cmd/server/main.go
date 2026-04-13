@@ -2,46 +2,48 @@ package main
 
 import (
 	"context"
-	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/squallchua/go-sse-server/internal/broker"
 	"github.com/squallchua/go-sse-server/internal/config"
 	"github.com/squallchua/go-sse-server/internal/handler"
 	"github.com/squallchua/go-sse-server/internal/hub"
 	internalMiddleware "github.com/squallchua/go-sse-server/internal/middleware"
 	"github.com/squallchua/go-sse-server/internal/rebalancer"
+	"go.uber.org/zap"
 )
 
 func main() {
 	// 1. Load Config
 	cfg, err := config.Load()
 	if err != nil {
-		slog.Error("failed to load config", "error", err)
+		zap.S().Errorw("failed to load config", "error", err)
 		os.Exit(1)
 	}
 
 	// 2. Setup Logging
-	opts := &slog.HandlerOptions{Level: slog.LevelInfo}
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, opts))
-	slog.SetDefault(logger)
+	logger, _ := zap.NewProduction()
+	defer logger.Sync()
+	zap.ReplaceGlobals(logger)
 
 	// 3. Init Broker
 	var b broker.Broadcaster
 	if cfg.RedisURL != "" {
-		b, err = broker.NewRedisBroker(cfg.RedisURL)
+		b, err = broker.NewRedisBroker(cfg.RedisURL, cfg.RedisPassword)
 		if err != nil {
-			slog.Error("failed to init redis broker", "error", err)
+			zap.S().Errorw("failed to init redis broker", "error", err)
 			os.Exit(1)
 		}
 	} else {
-		slog.Info("using in-memory broker")
+		zap.S().Infow("using in-memory broker")
 		b = broker.NewMemoryBroker()
 	}
 	defer b.Close()
@@ -49,10 +51,9 @@ func main() {
 	// 4. Init Hub
 	h := hub.NewHub(b)
 
-
-
-	// 6. Setup Routers
+	// 5. Setup Routers
 	publicRouter := chi.NewRouter()
+	publicRouter.Use(internalMiddleware.CORSMiddleware(cfg.AllowedOrigin))
 	publicRouter.Use(middleware.RequestID)
 	publicRouter.Use(middleware.RealIP)
 	publicRouter.Use(middleware.Logger)
@@ -66,17 +67,18 @@ func main() {
 	})
 
 	internalRouter := chi.NewRouter()
+	internalRouter.Use(internalMiddleware.CORSMiddleware(cfg.AllowedOrigin))
 	internalRouter.Use(middleware.Logger)
 	internalRouter.Use(middleware.Recoverer)
-	internalRouter.Get("/metrics", handler.MetricsHandler(h))
 	internalRouter.Group(func(r chi.Router) {
 		r.Use(internalMiddleware.APIKeyMiddleware(cfg.InternalAPIKey))
 		r.Post("/publish/broadcast", handler.PublishHandler(b, broker.Broadcast))
 		r.Post("/publish/group/{name}", handler.PublishHandler(b, broker.Group))
 		r.Post("/publish/client/{id}", handler.PublishHandler(b, broker.Direct))
+		r.Get("/metrics", promhttp.Handler().ServeHTTP)
 	})
 
-	// 7. Servers
+	// 6. Servers
 	publicServer := &http.Server{
 		Addr:    cfg.PublicAddr,
 		Handler: publicRouter,
@@ -87,59 +89,83 @@ func main() {
 		Handler: internalRouter,
 	}
 
-	// 8. Lifecycle Management
+	// 7. Lifecycle Management
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// 9. Init Rebalancer
+	// 8. Init Rebalancer
 	if redisBroker, ok := b.(*broker.RedisBroker); ok {
 		rb := rebalancer.NewRebalancer(redisBroker.Client, h, cfg)
 		go rb.Start(ctx)
-		slog.Info("rebalancer started")
+		zap.S().Infow("rebalancer started")
 	}
 
 	// Start Hub
 	go func() {
 		if err := h.Run(ctx); err != nil {
-			slog.Error("hub execution failed", "error", err)
+			zap.S().Errorw("hub execution failed", "error", err)
 		}
 	}()
 
 	// Start Public Server
 	go func() {
-		slog.Info("starting public server", "addr", cfg.PublicAddr)
+		zap.S().Infow("starting public server", "addr", cfg.PublicAddr)
 		if err := publicServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			slog.Error("public server failed", "error", err)
+			zap.S().Errorw("public server failed", "error", err)
 		}
 	}()
 
-	// Start Internal Server
+	// 7. Register Global Metrics
+	handler.RegisterMetrics(h)
+
+	// 8. Internal Server (Publish & Metrics)
 	go func() {
-		slog.Info("starting internal server", "addr", cfg.InternalAddr)
+		zap.S().Infow("starting internal server", "addr", cfg.InternalAddr)
 		if err := internalServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			slog.Error("internal server failed", "error", err)
+			zap.S().Errorw("internal server failed", "error", err)
 		}
 	}()
 
-	// 9. REBALANCER (Simplified start for now as we need redis client visibility)
-	// We'll Skip rebalancer start for a second to fix the redis client exposure if needed
-	// But according to plan we should have it.
-
-	// 10. Wait for Shutdown Signal
+	// 9. Wait for Shutdown Signal
 	<-ctx.Done()
-	slog.Info("shutting down...")
+	zap.S().Infow("shutting down...")
 
-	// 11. Drain Phase
+	// 10. Shutdown Servers (Stops accepting new connections)
 	drainCtx, drainCancel := context.WithTimeout(context.Background(), cfg.DrainWait+cfg.ShutdownTimeout)
 	defer drainCancel()
 
-	// In a complete implementation, we'd trigger rebalancer.DrainAll(drainCtx) here
+	zap.S().Infow("stopping listeners...")
+	
+	// Create a channel to wait for both shutdowns
+	done := make(chan struct{})
+	go func() {
+		// Shutdown both servers
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			if err := publicServer.Shutdown(drainCtx); err != nil {
+				zap.S().Errorw("public server shutdown error", "error", err)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			if err := internalServer.Shutdown(drainCtx); err != nil {
+				zap.S().Errorw("internal server shutdown error", "error", err)
+			}
+		}()
+		wg.Wait()
+		close(done)
+	}()
+
+	// 11. Drain Phase (Signal existing clients to reconnect elsewhere)
+	zap.S().Infow("draining existing clients...", "wait", cfg.DrainWait)
 	h.DrainAll(int(cfg.DrainWait.Seconds() * 1000))
-	time.Sleep(cfg.DrainWait) // Wait for clients to disconnect
 
-	// 12. Shutdown Servers
-	publicServer.Shutdown(drainCtx)
-	internalServer.Shutdown(drainCtx)
-
-	slog.Info("shutdown complete")
+	select {
+	case <-done:
+		zap.S().Infow("shutdown complete")
+	case <-drainCtx.Done():
+		zap.S().Warnw("shutdown timed out, forcing exit")
+	}
 }
